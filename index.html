@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Скачать TikTok без водяного знака</title>
+<style>
+  :root { color-scheme: light dark; --accent: #e0245e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 480px; margin: 0 auto; padding: 48px 16px; }
+  h1 { font-size: 1.6rem; line-height: 1.25; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; }
+  input { flex: 1 1 240px; min-width: 0; }
+  input, button, .button { font: inherit; padding: 12px 14px; border-radius: 10px; border: 1px solid #8886; }
+  button, .button { background: var(--accent); color: #fff; border-color: transparent; cursor: pointer; text-decoration: none; }
+  button:disabled { opacity: .6; cursor: wait; }
+  video { width: 100%; max-height: 70vh; margin: 16px 0; border-radius: 12px; background: #000; }
+  .button { display: block; text-align: center; }
+  small { display: block; margin-top: 32px; opacity: .7; }
+  p { overflow-wrap: anywhere; }
+  video { max-height: 70dvh; }
+  @media (max-width: 480px) {
+    main { padding: 24px max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+    h1 { font-size: 1.4rem; text-align: center; }
+    form { flex-direction: column; }
+    input { flex: none; width: 100%; }
+    input, button, .button { min-height: 52px; }
+    video { max-height: 60dvh; }
+    small { text-align: center; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>TikTok без водяного знака</h1>
+  <form id="form">
+    <input id="url" type="url" required placeholder="Вставьте ссылку на видео" aria-label="Ссылка на видео">
+    <button id="submit">Получить</button>
+  </form>
+  <p id="status" role="status"></p>
+  <section id="result" hidden>
+    <p id="title"></p>
+    <video id="video" controls playsinline></video>
+    <a id="save" class="button" target="_blank" rel="noopener noreferrer">Скачать видео</a>
+  </section>
+  <small>Ссылка отправляется в сторонний сервис tikwm.com. Скачивайте свои видео или те, на которые у вас есть разрешение автора.</small>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+
+function isTikTok(value) {
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:" && (u.hostname === "tiktok.com" || u.hostname.endsWith(".tiktok.com"));
+  } catch { return false; }
+}
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const link = $("url").value.trim();
+  $("result").hidden = true;
+  $("video").removeAttribute("src");
+  if (!isTikTok(link)) { $("status").textContent = "Нужна ссылка на TikTok (https://…)."; return; }
+
+  $("submit").disabled = true;
+  $("status").textContent = "Ищу видео…";
+  try {
+    const response = await fetch("https://www.tikwm.com/api/?url=" + encodeURIComponent(link),
+                                 { signal: AbortSignal.timeout(30000) });
+    const { code, data } = await response.json();
+    if (code !== 0 || !data?.play) throw new Error("not found");
+    const video = new URL(data.play, "https://www.tikwm.com");
+    if (video.protocol !== "https:") throw new Error("bad url");
+    $("title").textContent = data.title || "";
+    $("video").src = $("save").href = video.href;
+    $("result").hidden = false;
+    $("status").textContent = "";
+  } catch {
+    $("status").textContent = "Не получилось. Проверьте ссылку или попробуйте чуть позже.";
+  } finally {
+    $("submit").disabled = false;
+  }
+});
+
+// Пытаемся сохранить файл сразу; если сервер видео это запрещает, открываем его в новой вкладке.
+$("save").addEventListener("click", async event => {
+  event.preventDefault();
+  const href = $("save").href;
+  $("status").textContent = "Скачиваю…";
+  try {
+    const response = await fetch(href);
+    if (!response.ok) throw new Error(response.status);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await response.blob());
+    a.download = "tiktok.mp4";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $("status").textContent = "";
+  } catch {
+    $("status").textContent = "Если видео открылось, а не скачалось, сохраните его через меню плеера.";
+    location.href = href;
+  }
+});
+</script>
+</body>
+</html>
