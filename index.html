@@ -84,23 +84,34 @@ $("form").addEventListener("submit", async event => {
   }
 });
 
-// Пытаемся сохранить файл сразу; если сервер видео это запрещает, открываем его в новой вкладке.
+// Скачиваем через blob (появится системное окно сохранения). Если сервер запрещает (CORS) —
+// открываем видео в новой вкладке, откуда его можно сохранить.
 $("save").addEventListener("click", async event => {
   event.preventDefault();
   const href = $("save").href;
+  if (!href || href === location.href) return;
   $("status").textContent = "Скачиваю…";
   try {
-    const response = await fetch(href);
+    const response = await fetch(href, { referrerPolicy: "no-referrer" });
     if (!response.ok) throw new Error(response.status);
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(await response.blob());
-    a.download = "tiktok.mp4";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    $("status").textContent = "";
-  } catch {
-    $("status").textContent = "Если видео открылось, а не скачалось, сохраните его через меню плеера.";
-    location.href = href;
+    const blob = new Blob([await response.blob()], { type: "video/mp4" });
+    const file = new File([blob], "tiktok.mp4", { type: "video/mp4" });
+    if (/Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file] });
+    } else {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "tiktok.mp4";
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    }
+    $("status").textContent = "Готово.";
+  } catch (e) {
+    if (e?.name === "AbortError") { $("status").textContent = ""; return; }
+    $("status").textContent = "Видео открыто в новой вкладке — сохраните его через меню (⋮ → Скачать) или долгим нажатием.";
+    window.open(href, "_blank", "noopener,noreferrer");
   }
 });
 </script>
